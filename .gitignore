@@ -1,0 +1,9 @@
+target/
+.idea/
+*.iml
+.DS_Store
+output/
+output_old/
+scraper.log
+scraper2.log
+*.log
