@@ -74,12 +74,14 @@ public class UrlUtils {
     }
 
     public static String getFileNameFromUrl(String url) {
-        // Create a hash of the URL to ensure uniqueness and valid characters
-        int hash = url.hashCode();
+        String hashStr = getHash(url);
         String extension = getExtension(url);
-        // Ensure positive hash string
-        String hashStr = Integer.toHexString(hash);
         return "img_" + hashStr + extension;
+    }
+
+    public static String getHash(String url) {
+        int hash = url.hashCode();
+        return Integer.toHexString(hash);
     }
 
     /**

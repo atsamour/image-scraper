@@ -11,7 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.nio.file.DirectoryStream;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,21 +33,24 @@ public class ImageDownloader {
 
     private static final int MAX_RETRIES = 3;
     private static final long INITIAL_BACKOFF_MS = 2000;
+    private static final Pattern MIME_TYPE_PATTERN = Pattern.compile("^([^/;]+/[^;]+)(?:;.*)?$");
 
     public Optional<Path> downloadImage(String imageUrl, Path outputDirectory) {
         int attempt = 0;
         
         while (attempt <= MAX_RETRIES) {
             try {
-                // Generate a safe filename
-                String fileName = UrlUtils.getFileNameFromUrl(imageUrl);
-                Path targetPath = outputDirectory.resolve(fileName);
+                // Generate a safe hash-based prefix
+                String hashStr = UrlUtils.getHash(imageUrl);
+                String prefix = "img_" + hashStr;
 
-                // If file already exists, we skip downloading but return the path (idempotency)
-                if (Files.exists(targetPath)) {
-                    return Optional.of(targetPath);
+                // Check if any file with this hash already exists (ignore extension)
+                try (DirectoryStream<Path> stream = Files.newDirectoryStream(outputDirectory, prefix + ".*")) {
+                    for (Path existing : stream) {
+                        return Optional.of(existing);
+                    }
                 }
-
+                
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(imageUrl))
                         .timeout(Duration.ofSeconds(30))
@@ -56,6 +62,18 @@ public class ImageDownloader {
                 int statusCode = response.statusCode();
 
                 if (statusCode == 200) {
+                    // Determine extension from Content-Type
+                    String contentType = response.headers().firstValue("Content-Type").orElse("");
+                    String extension = getExtensionFromMimeType(contentType);
+                    
+                    // Fallback to URL extension if MIME type is unknown/generic
+                    if (extension == null || extension.isEmpty()) {
+                        extension = UrlUtils.getExtension(imageUrl);
+                    }
+
+                    String fileName = prefix + extension;
+                    Path targetPath = outputDirectory.resolve(fileName);
+
                     try (InputStream inputStream = response.body()) {
                         Files.copy(inputStream, targetPath, StandardCopyOption.REPLACE_EXISTING);
                         logger.info("Downloaded: {} -> {}", imageUrl, fileName);
@@ -92,5 +110,29 @@ public class ImageDownloader {
             }
         }
         return Optional.empty();
+    }
+
+    private String getExtensionFromMimeType(String mimeType) {
+        if (mimeType == null || mimeType.isEmpty()) return null;
+        
+        Matcher matcher = MIME_TYPE_PATTERN.matcher(mimeType);
+        if (matcher.matches()) {
+            mimeType = matcher.group(1).trim().toLowerCase();
+        } else {
+            mimeType = mimeType.split(";")[0].trim().toLowerCase();
+        }
+
+        return switch (mimeType) {
+            case "image/jpeg", "image/jpg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/gif" -> ".gif";
+            case "image/webp" -> ".webp";
+            case "image/svg+xml" -> ".svg";
+            case "image/bmp", "image/x-ms-bmp" -> ".bmp";
+            case "image/tiff" -> ".tiff";
+            case "image/x-icon", "image/vnd.microsoft.icon" -> ".ico";
+            // Add more as needed
+            default -> null;
+        };
     }
 }
