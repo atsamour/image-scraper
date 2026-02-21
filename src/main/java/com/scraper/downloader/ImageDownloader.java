@@ -35,7 +35,7 @@ public class ImageDownloader {
     private static final long INITIAL_BACKOFF_MS = 2000;
     private static final Pattern MIME_TYPE_PATTERN = Pattern.compile("^([^/;]+/[^;]+)(?:;.*)?$");
 
-    public Optional<Path> downloadImage(String imageUrl, Path outputDirectory) {
+    public Optional<Path> downloadImage(String imageUrl, String referrer, Path outputDirectory) {
         int attempt = 0;
         
         while (attempt <= MAX_RETRIES) {
@@ -51,11 +51,17 @@ public class ImageDownloader {
                     }
                 }
                 
-                HttpRequest request = HttpRequest.newBuilder()
+                HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
                         .uri(URI.create(imageUrl))
                         .timeout(Duration.ofSeconds(30))
-                        .GET()
-                        .build();
+                        .header("User-Agent", "Mozilla/5.0 (compatible; ImageScraper/1.0)")
+                        .GET();
+
+                if (referrer != null && !referrer.isEmpty()) {
+                    requestBuilder.header("Referer", referrer);
+                }
+
+                HttpRequest request = requestBuilder.build();
 
                 HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
                 

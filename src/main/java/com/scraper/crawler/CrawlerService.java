@@ -126,12 +126,15 @@ public class CrawlerService implements AutoCloseable {
             
             // 1. Extract and Download Images
             List<String> imageUrls = pageProcessor.extractImageUrls(doc);
+            // DEBUG: Log all images found
+            // logger.info("Found {} images on page {}", imageUrls.size(), url);
             for (String imgUrl : imageUrls) {
                 // Use computeIfAbsent to ensure we only download AND report once per URL.
                 // The computation runs atomically (mostly), so only the first thread to process this URL 
                 // will trigger the download and the subsequent save.
                 imageCache.computeIfAbsent(imgUrl, k -> {
-                    Optional<Path> localPath = imageDownloader.downloadImage(k, outputDir);
+                    // Pass the current page URL as the referrer
+                    Optional<Path> localPath = imageDownloader.downloadImage(k, url, outputDir);
                     if (localPath.isPresent()) {
                         // We only save to the report if WE downloaded it (first time discovery).
                         // 'url' here is the source page from the outer scope.
